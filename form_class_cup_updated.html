@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173b70"><title>Form Class Cup</title>
+<style>
+:root{--blue:#173b70;--light:#eef4fb;--line:#d7e0ec;--ink:#172033;--muted:#5d6b7e}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fb;color:var(--ink)}
+header{background:var(--blue);color:white;padding:20px 16px}header h1{margin:0 0 5px;font-size:25px}header p{margin:0;opacity:.9}
+nav{display:flex;gap:8px;overflow:auto;padding:10px;background:white;border-bottom:1px solid var(--line);position:sticky;top:0}
+nav button{border:1px solid var(--line);background:white;border-radius:10px;padding:10px 14px;font-weight:650;white-space:nowrap;color:var(--blue)}nav button.active{background:var(--blue);color:white}
+main{max-width:900px;margin:auto;padding:16px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+h2{margin:0 0 12px;font-size:20px}h3{margin:12px 0 8px;font-size:17px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 5px}input,select{font:inherit;width:100%;padding:10px;border:1px solid #b9c6d6;border-radius:9px;background:white;color:var(--ink)}
+button{font:inherit;cursor:pointer}.btn{border:0;border-radius:9px;background:var(--blue);color:white;padding:10px 13px;font-weight:650}.btn.secondary{background:#e8eef6;color:var(--blue)}.btn.danger{background:#a52a2a}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.teamgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.player{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #edf0f4}.player:last-child{border-bottom:0}.player input[type=checkbox]{width:auto;transform:scale(1.15);margin:0 6px}.small{color:var(--muted);font-size:13px}.pill{display:inline-block;background:#e8eef6;color:var(--blue);padding:3px 8px;border-radius:99px;font-size:12px;font-weight:700}.match{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}.match strong{display:block;margin-bottom:4px}.notice{background:#fff8df;border:1px solid #f0d98a;padding:10px;border-radius:9px;font-size:14px}.hidden{display:none!important}.sublog{padding:8px 0;border-bottom:1px solid #edf0f4}.empty{color:var(--muted);padding:12px 0}
+@media(max-width:560px){.row{grid-template-columns:1fr}main{padding:10px}.panel{padding:13px}}
+</style></head><body>
+<header><h1>Form Class Cup</h1><p>Fixtures, team rosters and substitutions</p></header>
+<nav id="nav"><button class="active" data-tab="matches">Matches</button><button data-tab="teams">Teams & Players</button><button data-tab="subs">Substitutions</button><button data-tab="admin">Admin / Backup</button></nav>
+<main>
+<section id="matches" class="tab">
+<div class="panel"><h2>Fixtures & Results</h2><p class="small">Enter scores as matches are played. Match results are saved in this browser.</p><div id="matchesList"></div></div>
+</section>
+<section id="teams" class="tab hidden">
+<div class="panel"><h2>Team rosters</h2><p class="small">Edit the 10 player names for each team. Tick players who are currently on court; leave substitutes unticked.</p><div class="row"><div><label>Choose team</label><select id="teamSelect"></select></div><div><label>Quick note</label><div class="notice">Use the Active checkbox to set the lineup. Substitutions can then swap an active player with a bench player.</div></div></div><div id="roster"></div><button class="btn secondary" id="resetLineup">Set everyone to bench</button></div>
+</section>
+<section id="subs" class="tab hidden">
+<div class="panel"><h2>Substitutions</h2><p class="small">Choose a team, then select a player coming off and a player coming on. This updates their Active status and records the change.</p>
+<label>Team</label><select id="subTeam"></select>
+<div class="row"><div><label>Player coming off (active)</label><select id="subOut"></select></div><div><label>Player coming on (bench)</label><select id="subIn"></select></div></div>
+<label>Match / note (optional)</label><input id="subNote" placeholder="e.g. Week 1, Court 1">
+<button class="btn" id="makeSub" style="margin-top:12px">Confirm substitution</button><div id="subMsg" class="small" style="margin-top:8px"></div>
+<h3>Substitution log</h3><div id="subLog"></div></div>
+</section>
+<section id="admin" class="tab hidden">
+<div class="panel"><h2>Admin / Backup</h2><p class="notice">This app stores information only in this browser on this device. It does not sync to other phones. Anyone with access to this page can edit it.</p>
+<button class="btn secondary" id="export">Export backup</button><label>Restore a backup file</label><input id="importFile" type="file" accept="application/json"><button class="btn danger" id="clearData" style="margin-top:12px">Clear saved data</button><p class="small">Keep an exported backup before clearing or moving to another device.</p></div>
+</section>
+</main>
+<script>
+const teams=['9T','9E','9N','9B','9Y','9I'];
+const fixtures=[
+['Week 1','Court 1','9Y','9T'],['Week 1','Court 2','9I','9N'],['Week 1','Court 3','9E','9B'],
+['Week 2','Court 1','9I','9Y'],['Week 2','Court 2','9N','9E'],
+['Week 3','Court 1','9T','9I'],['Week 3','Court 2','9N','9B'],
+['Week 4','Semi-final 1','Group 2 No. 2','Group 1 No. 1'],['Week 4','Semi-final 2','Group 2 No. 1','Group 1 No. 2'],
+['Week 5','Final','SF 1','SF 2']];
+const blank=()=>({players:Array.from({length:10},(_,i)=>({name:'',active:false})),scores:['','']});
+let state;
+try{state=JSON.parse(localStorage.getItem('formCupUpdated')||'null')}catch{}
+if(!state) state={teams:Object.fromEntries(teams.map(t=>[t,blank()])),scores:fixtures.map(()=>['','']),subs:[]};
+teams.forEach(t=>{if(!state.teams[t])state.teams[t]=blank();while(state.teams[t].players.length<10)state.teams[t].players.push({name:'',active:false});});
+if(!state.scores||state.scores.length!==fixtures.length)state.scores=fixtures.map(()=>['','']);
+if(!state.subs)state.subs=[];
+function save(){localStorage.setItem('formCupUpdated',JSON.stringify(state))}
+function el(id){return document.getElementById(id)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function playerName(t,i){return state.teams[t].players[i].name.trim()||`Player ${i+1}`}
+function fillTeams(id){el(id).innerHTML=teams.map(t=>`<option>${t}</option>`).join('')}
+fillTeams('teamSelect');fillTeams('subTeam');
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));if(b.dataset.tab==='subs')renderSubs();});
+function renderMatches(){el('matchesList').innerHTML=fixtures.map((f,i)=>`<div class="match"><strong>${f[0]} · ${f[1]}</strong><div>${f[2]} <span class="pill">vs</span> ${f[3]}</div><div class="row"><div><label>${f[2]} score</label><input type="number" min="0" data-score="${i}-0" value="${esc(state.scores[i][0])}"></div><div><label>${f[3]} score</label><input type="number" min="0" data-score="${i}-1" value="${esc(state.scores[i][1])}"></div></div></div>`).join('');
+document.querySelectorAll('[data-score]').forEach(inp=>inp.onchange=()=>{let [i,j]=inp.dataset.score.split('-').map(Number);state.scores[i][j]=inp.value;save()})}
+function renderRoster(){let t=el('teamSelect').value||teams[0];let arr=state.teams[t].players;el('roster').innerHTML=`<h3>${t} roster</h3>`+arr.map((p,i)=>`<div class="player"><div><label>Player ${i+1}</label><input data-name="${i}" placeholder="Enter player name" value="${esc(p.name)}"></div><label><input type="checkbox" data-active="${i}" ${p.active?'checked':''}> Active</label></div>`).join('');
+el('roster').querySelectorAll('[data-name]').forEach(inp=>inp.onchange=()=>{arr[+inp.dataset.name].name=inp.value;save();renderSubs()});
+el('roster').querySelectorAll('[data-active]').forEach(inp=>inp.onchange=()=>{arr[+inp.dataset.active].active=inp.checked;save();renderSubs()})}
+function renderSubs(){let t=el('subTeam').value||teams[0],arr=state.teams[t].players;let active=arr.map((p,i)=>p.active?i:-1).filter(i=>i>=0),bench=arr.map((p,i)=>!p.active?i:-1).filter(i=>i>=0);
+el('subOut').innerHTML=active.map(i=>`<option value="${i}">${esc(playerName(t,i))}</option>`).join('')||'<option value="">No active players</option>';
+el('subIn').innerHTML=bench.map(i=>`<option value="${i}">${esc(playerName(t,i))}</option>`).join('')||'<option value="">No bench players</option>';
+el('subMsg').textContent=active.length+' active · '+bench.length+' on bench';
+el('subLog').innerHTML=state.subs.length?state.subs.slice().reverse().map(s=>`<div class="sublog"><b>${esc(s.team)}:</b> ${esc(s.off)} off → ${esc(s.on)} on <span class="small">(${esc(s.note||'No note')})</span></div>`).join(''):'<div class="empty">No substitutions recorded yet.</div>'}
+el('teamSelect').onchange=renderRoster;el('subTeam').onchange=renderSubs;
+el('resetLineup').onclick=()=>{state.teams[el('teamSelect').value].players.forEach(p=>p.active=false);save();renderRoster();renderSubs()};
+el('makeSub').onclick=()=>{let t=el('subTeam').value,out=el('subOut').value,inn=el('subIn').value;if(out===''||inn===''){el('subMsg').textContent='Set an active player and a bench player first.';return}let a=state.teams[t].players,off=+out,on=+inn;if(!a[off].active||a[on].active){el('subMsg').textContent='Those player statuses changed. Please choose again.';return}a[off].active=false;a[on].active=true;state.subs.push({team:t,off:playerName(t,off),on:playerName(t,on),note:el('subNote').value,at:new Date().toLocaleString()});el('subNote').value='';save();renderSubs();};
+el('export').onclick=()=>{let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='form-class-cup-backup.json';a.click();URL.revokeObjectURL(a.href)};
+el('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let s=JSON.parse(await f.text());if(!s.teams||!s.scores)throw 0;state=s;save();location.reload()}catch{alert('That file is not a valid Form Class Cup backup.')}};
+el('clearData').onclick=()=>{if(confirm('Clear all saved names, scores and substitutions on this browser?')){localStorage.removeItem('formCupUpdated');location.reload()}};
+renderMatches();renderRoster();renderSubs();
+</script></body></html>
